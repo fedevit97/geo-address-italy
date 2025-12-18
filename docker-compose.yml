@@ -1,0 +1,88 @@
+version: '3.8'
+
+services:
+  # PostgreSQL + PostGIS - Database for Nominatim + Shapefiles
+  postgis:
+    image: postgis/postgis:15-3.3-alpine
+    container_name: geo-postgis
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: nominatim
+      POSTGRES_USER: geo
+      POSTGRES_PASSWORD: geo
+    volumes:
+      - ./docker-volumes/postgis-data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    networks:
+      - geo-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U geo -d nominatim"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    shm_size: 1gb
+
+  # Nominatim - OSM Geocoding Service
+  nominatim:
+    image: mediagis/nominatim:4.4
+    container_name: geo-nominatim
+    restart: unless-stopped
+    depends_on:
+      postgis:
+        condition: service_healthy
+    environment:
+      # Database connection (uses external PostgreSQL)
+      PBF_URL: file:///nominatim/data/italy-latest.osm.pbf
+      NOMINATIM_DATABASE_DSN: "pgsql:host=postgis;port=5432;user=geo;password=geo;dbname=nominatim"
+      NOMINATIM_PASSWORD: nominatim
+      # Import settings
+      IMPORT_STYLE: full
+      THREADS: 2
+      # Replication (optional, for updates)
+      REPLICATION_URL: https://download.geofabrik.de/europe/italy-updates/
+      UPDATE_MODE: continuous
+      FREEZE: false
+    volumes:
+      - ./osm-data:/nominatim/data:ro
+      - ./docker-volumes/nominatim-flatnode:/nominatim/flatnode
+    ports:
+      - "8080:8080"
+    networks:
+      - geo-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8080/status || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10m
+    shm_size: 2gb
+
+  # Python FastAPI Service
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    container_name: geo-api
+    restart: unless-stopped
+    depends_on:
+      nominatim:
+        condition: service_started
+    environment:
+      - NOMINATIM_URL=http://nominatim:8080
+      - SHAPEFILE_DIR=/shapefiles
+    ports:
+      - "8000:8000"
+    networks:
+      - geo-network
+    volumes:
+      - ./api/app:/app/app:ro  # Mount for hot-reload in development
+      - ./shapefiles:/shapefiles:ro  # Mount shapefiles for reading
+
+networks:
+  geo-network:
+    driver: bridge
+
+volumes:
+  postgis-data:
+  nominatim-flatnode:

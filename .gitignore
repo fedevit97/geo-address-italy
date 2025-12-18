@@ -1,0 +1,40 @@
+# OSM Data (Large files - download separately)
+osm-data/*.osm.pbf
+osm-data/*.osm
+osm-data/*.pbf
+
+# Shapefiles (Add your own)
+shapefiles/*.shp
+shapefiles/*.shx
+shapefiles/*.dbf
+shapefiles/*.prj
+shapefiles/*.cpg
+
+# Docker Volumes (Generated at runtime)
+docker-volumes/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+ENV/
+env/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Claude
+.claude/
